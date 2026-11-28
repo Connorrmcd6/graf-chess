@@ -39,14 +39,14 @@ async function load(append = false) {
   offset = append ? offset + 20 : 0;
   let d;
   try { d = await api.get("/api/games?" + query({ offset })); } catch (e) { return fail(e); }
-  document.getElementById("sub").textContent = "Accuracy: ours, and Chess.com's (C) when reviewed";
+  document.getElementById("sub").textContent = "";
   if (append) list.append(...d.games.map(row));
   else list.replaceChildren(...(d.games.length ? d.games.map(row) : [h("div", { class: "empty" }, h("p", {}, "No games yet."))]));
   more.classList.toggle("hidden", !d.more);
 }
 
 document.getElementById("content").replaceChildren(list, more);
-setup("Games", load);
+setup("Games", load, { nav: "/games" });
 </script>
 </body>
 </html>

@@ -22,11 +22,10 @@ async function load() {
   let d;
   try { d = await api.get("/api/overview?" + query()); } catch (e) { return fail(e); }
   const s = d.summary;
-  document.getElementById("sub").textContent = s.games ? `${s.games} analysed games` : "";
+  document.getElementById("sub").textContent = "";
   if (!s.games) {
     return content.replaceChildren(empty("Nothing analysed yet", "Recent games are analysed automatically. Check back soon."));
   }
-  const tile = (label, value, sub) => h("div", { class: "tile" }, h("div", { class: "label" }, label), h("div", { class: "value" }, value ?? "–"), sub && h("div", { class: "sub" }, sub));
   const bars = (items, max) => h("div", { class: "card bars" }, items.map((b) =>
     h("div", { class: "bar" }, h("span", { class: "ellipsis" }, b.label),
       h("div", { class: "track" }, h("div", { class: "fill", style: `width:${Math.min(100, 100 * b.rate / max)}%` })),
@@ -35,11 +34,9 @@ async function load() {
   const shown = new Set(d.repeated.map((r) => r.position_key));
   const positions = d.positions.filter((p) => !shown.has(p.position_key));
   content.replaceChildren(
-    h("div", { class: "tiles" },
-      tile("Accuracy", s.accuracy != null ? `${s.accuracy}%` : null, s.chesscom != null ? `Chess.com ${s.chesscom}%` : "Stockfish, Lichess formula"),
-      tile("Errors / 100 moves", s.errors_per_100, "inaccuracy or worse"),
-      tile("Blunders", s.blunders, `in ${s.games} games`),
-      tile("Positional", s.positional_pct != null ? `${s.positional_pct}%` : null, "of your errors")),
+    h("p", { class: "summary" }, [s.accuracy != null && `${s.accuracy}% accuracy`, s.errors_per_100 != null && `${s.errors_per_100} errors per 100 moves`,
+      `${s.blunders} blunder${s.blunders === 1 ? "" : "s"} in ${s.games} games`, s.positional_pct != null && `${s.positional_pct}% of errors positional`]
+      .filter(Boolean).join(" · ")),
     ...section("Same mistake again",
       d.repeated.length
         ? d.repeated.map((r) => positionCard({ ...r, classification: null }, { note: `played ${r.times}×` }))
@@ -47,7 +44,7 @@ async function load() {
     ...(positions.length ? section("Positions you keep misplaying",
       ...positions.map((p) => positionCard({ ...p, san: p.wrong_san, uci: p.wrong_uci },
         { note: `${p.errors} errors in ${p.games} games` }))) : []),
-    ...section("Errors per 100 moves", bars(d.phases, maxRate), h("div", { style: "height:8px" }),
+    ...section("When errors happen (per 100 moves)", bars(d.phases, maxRate), h("div", { style: "height:8px" }),
       bars(d.clock.map((c) => ({ ...c, label: c.label + " left" })), maxRate)),
     ...(d.openings.length ? section("Toughest openings", h("div", { class: "list" }, d.openings.map((o) =>
       h("div", { class: "list-row" }, h("div", { class: "grow" }, h("div", { class: "ellipsis" }, o.label),
@@ -55,7 +52,7 @@ async function load() {
         h("div", { class: "acc" }, h("b", {}, o.per_game), h("span", { class: "small muted" }, "errors/game")))))) : []),
   );
 }
-setup("Patterns", load);
+setup("Games", load, { nav: "/patterns" });
 </script>
 </body>
 </html>

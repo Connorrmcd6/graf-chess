@@ -91,9 +91,7 @@ function nextAfter(lines, id) {
   const after = [...lines.slice(i + 1), ...lines.slice(0, i)];
   return after.find((l) => status(l.id) !== "learned") || pickNext(lines, id);
 }
-// Fun and bullet openings stay out of the daily practice, hidden mode and the explorer.
-function core(o) { return !o.fun && !o.bullet; }
-function allLines() { return book.filter(core).flatMap((o) => o.lines); }
+function allLines() { return book.flatMap((o) => o.lines); }
 
 function render() {
   if (!book) return;
@@ -112,7 +110,7 @@ function render() {
   if (kind === "h" && hiddenPool(id).length) return practise(hiddenPool(id), "hidden", id, hiddenStart(id));
   if (kind === "map" && (id === "white" || id === "black")) return explorer(id, path ? path.split("_") : []);
   const opening = (kind === "o" || kind === "t") && book.find((o) => o.id === id);
-  content.replaceChildren(...(opening ? linesView(opening, kind === "t") : openingsView()).filter((c) => c != null));
+  content.replaceChildren(...(opening ? linesView(opening) : openingsView()).filter((c) => c != null));
 }
 
 function colourTag(o) { return h("span", { class: "tag" }, o.colour === "white" ? "as White" : "as Black"); }
@@ -138,139 +136,82 @@ function slipNote(slip) {
 }
 
 function openingRow(o) {
-  const games = stats.openings[o.id]?.games || 0;
   const c = counts(o.lines);
   return h("a", { class: "list-row opening-row", href: "#o/" + o.id },
     thumb(o.preview, o.colour),
     h("div", { class: "grow" },
       h("div", { class: "row" }, h("b", { class: "grow ellipsis" }, o.name), c.due ? h("span", { class: "tag accent" }, `${c.due} to review`) : ""),
-      h("div", { class: "small muted" }, [`${c.learned + c.due}/${o.lines.length} learned`, games && `${games} of your games`].filter(Boolean).join(" · ")),
+      h("div", { class: "styles" }, (o.style || []).map((st) => h("span", { class: "tag style" }, st))),
+      h("div", { class: "small muted" }, `${c.learned + c.due} of ${o.lines.length} learned`),
       meter(c.learned + c.due, o.lines.length),
       slipNote(stats.openings[o.id]?.slip)),
     h("span", { class: "muted chev", "aria-hidden": "true" }, "›"));
 }
 
-function nextCard(lines, title, hero = false) {
+function nextCard(lines, title) {
   const next = pickNext(lines);
   const [o] = find(next.id);
   const c = counts(lines);
-  const why = { due: "Due for review", learning: "Keep it going", new: "Something new", learned: "Keep it fresh" }[status(next.id)];
+  const why = { due: "Due for review", learning: "Keep it going", new: "New line", learned: "Keep it fresh" }[status(next.id)];
   const st = streak();
-  const streakNote = hero && h("div", { class: "streak" }, st.days
-    ? `🔥 ${st.days}-day streak` + (st.today ? ` · ${st.today} line${st.today > 1 ? "s" : ""} today` : " · practise to keep it")
-    : "Finish a line to start a streak");
-  return h("div", { class: "card next" + (hero ? " hero" : "") },
-    h("div", { class: "row" },
-      h("div", { class: "grow" }, h("h2", {}, title),
-        h("div", { class: "small muted" }, `${c.learned + c.due} of ${lines.length} lines learned` + (c.due ? ` · ${c.due} to review` : "")),
-        streakNote),
-      h("div", { class: "ring", style: `--p:${((c.learned + c.due) / lines.length) * 100}` }, h("span", {}, `${Math.round(((c.learned + c.due) / lines.length) * 100)}%`))),
+  const progress = [`${c.learned + c.due} of ${lines.length} lines learned`, c.due && `${c.due} to review`,
+    st.days > 1 && `${st.days} days in a row`].filter(Boolean).join(" · ");
+  return h("div", { class: "card next" },
+    h("div", {}, h("h2", {}, title), h("div", { class: "small muted" }, progress)),
     h("a", { class: "btn primary block next-btn", href: lineHref(next) },
       h("span", { class: "grow ellipsis", style: "text-align:left" }, h("span", { class: "why" }, why), next.name, h("span", { class: "of" }, " · " + o.name)),
-      h("span", { "aria-hidden": "true" }, "▶")));
+      h("span", { "aria-hidden": "true" }, "›")));
 }
 
-function hiddenButton(href, label, sub) {
-  return h("a", { class: "btn block hidden-btn", href },
-    h("span", { class: "q", "aria-hidden": "true" }, "?"),
-    h("span", { class: "grow", style: "text-align:left;min-width:0" }, h("b", {}, label), h("span", { class: "sub ellipsis" }, sub)));
+function hiddenButton(href, label) {
+  return h("a", { class: "btn grow", href }, label);
 }
 
 function openingsView() {
-  const group = (title, list) => list.length ? section(title, h("div", { class: "list" }, list.map(openingRow))) : [];
-  const bulletGroup = (list) => list.length ? section("Bullet", nextCard(list.flatMap((o) => o.lines), "Bullet practice"),
-    h("div", { class: "list" }, list.map(openingRow))) : [];
+  const group = (title, list) => section(title, h("div", { class: "list" }, list.map(openingRow)));
   return [
-    nextCard(allLines(), "Today's practice", true),
-    h("div", { class: "hidden-pair" },
-      hiddenButton("#h/white", "As White", "Surprise line"),
-      hiddenButton("#h/black", "As Black", "Surprise line")),
-    h("div", { class: "list" }, h("a", { class: "list-row drill-link", href: "/drill" },
-      h("span", { class: "icon", html: ICONS.drill }),
-      h("div", { class: "grow" }, h("b", {}, "Drill your mistakes"),
-        h("div", { class: "small muted" }, "Find the move you missed in your own games")),
-      h("span", { class: "muted chev", "aria-hidden": "true" }, "›"))),
     mapCard(),
-    ...group("As White", book.filter((o) => core(o) && o.colour === "white")),
-    ...group("As Black", book.filter((o) => core(o) && o.colour === "black")),
-    ...bulletGroup(book.filter((o) => o.bullet)),
-    ...group("Just for fun", book.filter((o) => o.fun)),
-    h("p", { class: "small muted" },
-      "New lines start in Learn mode, which shows each move. In Practise you play from memory. ",
-      "Hidden mode doesn't say which line is coming, so you have to answer whatever your opponent plays. ",
-      `A line is learned after ${LEARNED} clean runs in a row, then comes back for review after a few days.`),
+    ...group("White", book.filter((o) => o.colour === "white")),
+    ...group("Black", book.filter((o) => o.colour === "black")),
+    nextCard(allLines(), "Up next"),
+    h("details", { class: "help" }, h("summary", {}, "How practice works"),
+      h("p", { class: "small muted" },
+        "New lines start in Learn mode, which shows each move. In Practise you play from memory. ",
+        "Surprise mode doesn't say which line is coming, so you answer whatever your opponent plays. ",
+        `A line is learned after ${LEARNED} clean runs in a row, then comes back for review after a few days.`)),
   ];
 }
 
-function linesView(o, tree) {
+function linesView(o) {
   return [
     h("div", { class: "row" }, h("a", { class: "btn slim", href: "#", "aria-label": "Back to openings" }, "‹"),
       h("h2", { class: "grow ellipsis" }, o.name), colourTag(o)),
+    h("div", { class: "styles" }, (o.style || []).map((st) => h("span", { class: "tag style" }, st))),
     slipNote(stats.openings[o.id]?.slip),
     nextCard(o.lines, "Up next"),
-    hiddenButton("#h/" + o.id, "Hidden line", o.colour === "black" ? "White picks the line, you answer" : "Black picks the line, you answer"),
-    h("div", { class: "seg", role: "group", "aria-label": "View" },
-      h("button", { "aria-pressed": String(!tree), onclick: () => go("#o/" + o.id) }, "Lines"),
-      h("button", { "aria-pressed": String(tree), onclick: () => go("#t/" + o.id) }, "Tree")),
-    tree ? treeView(o) : h("div", { class: "list" }, o.lines.map((l) => {
+    o.lines.length > 1 ? h("div", { class: "row" }, hiddenButton("#h/" + o.id, "Surprise me")) : null,
+    ...section("Lines", h("div", { class: "list" }, o.lines.map((l) => {
       const s = stats.lines[l.id] || {};
       return h("a", { class: "list-row", href: lineHref(l) },
         thumb(l.end_fen, o.colour),
         h("div", { class: "grow", style: "min-width:0" },
           h("div", { class: "row" }, h("b", { class: "grow" }, l.name), statusTag(l.id)),
-          h("div", { class: "line clamp" }, l.moves),
           h("div", { class: "small muted" }, [
-            l.freq != null && `${l.freq < 0.1 ? "<0.1" : l.freq}% of 1400-1800 ${o.bullet ? "bullet " : ""}games`,
-            s.games ? `${s.games} of your games` : "Not in your analysed games yet",
-            s.deepest && `you got as far as ${s.deepest}`].filter(Boolean).join(" · ")),
+            l.freq != null && `${l.freq < 0.1 ? "<0.1" : l.freq}% of games at your level`,
+            s.games && `${s.games} of yours`].filter(Boolean).join(" · ")),
           slipNote(s.slip)));
-    })),
+    }))),
   ];
-}
-
-// The opening's lines merged into one tree: a node per move, split where the lines go different ways.
-function buildTree(o) {
-  const root = { kids: [], lines: o.lines, depth: 0 };
-  for (const line of o.lines) {
-    let node = root;
-    line.plies.forEach((ply, k) => {
-      let next = node.kids.find((c) => c.ply.uci === ply.uci);
-      if (!next) node.kids.push(next = { ply, kids: [], lines: [], depth: k + 1, via: line });
-      next.lines.push(line);
-      node = next;
-    });
-    node.end = line;
-  }
-  return root;
 }
 
 function movesText(plies, colour) {
   return plies.map((p, k) => h("span", { class: p.mover === colour ? "you" : "them" }, p.mover === "white" || k === 0 ? p.label : p.san));
 }
 
-function treeView(o) {
-  const root = buildTree(o);
-  function branch(node) {
-    const chain = [node];
-    let last = node;
-    while (last.kids.length === 1 && !last.end) chain.push(last = last.kids[0]);
-    const forks = last.kids.length > 1;
-    return h("div", { class: "tnode" },
-      h("button", { class: "tchain", onclick: () => branchSheet(o, last) }, ...movesText(chain.map((n) => n.ply), o.colour),
-        forks && h("span", { class: "tcount" }, `${last.lines.length} lines`)),
-      last.end && h("a", { class: "tleaf", href: lineHref(last.end) }, h("span", { class: "grow" }, last.end.name), statusTag(last.end.id)),
-      last.kids.length ? h("div", { class: "tkids" + (forks ? " fork" : "") }, last.kids.map(branch)) : "");
-  }
-  return h("div", { class: "card tree" },
-    h("div", { class: "small muted" }, h("span", { class: "them" }, "Opponent"), " picks at each split; ",
-      h("span", { class: "you" }, "your moves"), " are the same in every line. Tap moves to see the position."),
-    root.kids.map(branch));
-}
-
 // Every opening for a colour merged into one tree of moves.
 function repTree(colour) {
   const root = { kids: [], items: [], depth: 0 };
-  for (const o of book.filter((x) => core(x) && x.colour === colour)) {
+  for (const o of book.filter((x) => x.colour === colour)) {
     for (const line of o.lines) {
       let node = root;
       root.items.push({ o, line });
@@ -327,8 +268,10 @@ function mapCard() {
     h("div", {}, h("h2", {}, "Repertoire explorer"),
       h("div", { class: "small muted" }, "Step through your openings on a board and see where each move leads.")),
     h("div", { class: "row" },
-      h("a", { class: "btn grow", href: "#map/white" }, "♔ As White"),
-      h("a", { class: "btn grow", href: "#map/black" }, "♚ As Black")));
+      h("a", { class: "btn primary grow", href: "#map/white" }, "As White"),
+      h("a", { class: "btn primary grow", href: "#map/black" }, "As Black")),
+    h("div", { class: "surprise-links small" }, h("span", { class: "muted" }, "Or let the opponent pick the line:"),
+      h("a", { href: "#h/white" }, "Surprise as White"), h("a", { href: "#h/black" }, "Surprise as Black")));
 }
 
 // A board you walk through your repertoire on: arrows for every move you have prepared, rows saying where each leads.
@@ -404,18 +347,6 @@ function explorer(colour, path) {
   update(path);
 }
 
-function branchSheet(o, node) {
-  const line = node.via, after = node.depth < line.plies.length ? line.plies[node.depth].fen : line.end_fen;
-  const key = `${o.id}~${line.id}~${node.depth}`;
-  sheet(h("div", { class: "title" }, o.name),
-    h("div", { class: "line" }, ...movesText(line.plies.slice(0, node.depth), o.colour)),
-    h("img", { class: "big-board", style: "margin-top:12px", src: boardUrl(after, o.colour, "", node.ply.uci), alt: "Board position" }),
-    h("button", { class: "btn primary block", style: "margin-top:14px", onclick: () => { closeSheet(); go(node.lines.length > 1 ? "#h/" + key : lineHref(line)); } },
-      node.lines.length > 1 ? `Practise this branch (${node.lines.length} lines, hidden)` : "Practise this line"),
-    h("div", { class: "menu" }, node.lines.map((l) => h("button", { onclick: () => { closeSheet(); go(lineHref(l)); } },
-      h("span", { class: "grow" }, l.name), statusTag(l.id)))));
-}
-
 const TOOL_ICONS = {
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
   hint: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>',
@@ -430,19 +361,13 @@ function hiddenPool(key) {
     const nodes = repNode(colour, path ? path.split("_") : []);
     return nodes[nodes.length - 1].items;
   }
-  if (key.includes("~")) {
-    const [, lineId, depth] = key.split("~"), [o, line] = find(lineId);
-    if (!o) return [];
-    const prefix = line.plies.slice(0, Number(depth)).map((p) => p.uci).join();
-    return o.lines.filter((l) => l.plies.slice(0, Number(depth)).map((p) => p.uci).join() === prefix).map((l) => ({ o, line: l }));
-  }
-  const openings = key === "white" || key === "black" ? book.filter((o) => core(o) && o.colour === key) : book.filter((o) => o.id === key);
+  const openings = key === "white" || key === "black" ? book.filter((o) => o.colour === key) : book.filter((o) => o.id === key);
   return openings.flatMap((o) => o.lines.map((line) => ({ o, line })));
 }
-// Runs from the explorer or a tree branch start at that position; the moves before it are already played.
+// Runs from the explorer start at that position; the moves before it are already played.
 function hiddenStart(key) {
   if (key.startsWith("map-")) return (key.split("-")[2] || "").split("_").filter(Boolean).length;
-  return key.includes("~") ? Number(key.split("~")[2]) : 0;
+  return 0;
 }
 function hiddenLabel(key) {
   if (key.startsWith("map-")) {
@@ -450,7 +375,6 @@ function hiddenLabel(key) {
     const plies = repNode(colour, path ? path.split("_") : []).slice(1).map((n) => n.ply);
     return `${colour === "white" ? "White" : "Black"} repertoire` + (plies.length ? " · after " + plies.map((p, k) => p.mover === "white" || k === 0 ? p.label : p.san).join(" ") : "");
   }
-  if (key.includes("~")) return find(key.split("~")[1])[0]?.name + " · branch";
   return key === "white" ? "All White openings" : key === "black" ? "All Black openings" : book.find((o) => o.id === key)?.name;
 }
 let lastHidden = null;
@@ -676,7 +600,7 @@ function practise(pool, mode, hiddenKey, start = 0) {
   document.body.classList.add("focus");
   const home = !hidden ? "#o/" + o.id : hiddenKey === "white" || hiddenKey === "black" ? "#"
     : hiddenKey.startsWith("map-") ? "#map/" + hiddenKey.split("-").slice(1, 3).filter(Boolean).join("/")
-    : (hiddenKey.includes("~") ? "#t/" : "#o/") + o.id;
+    : "#o/" + o.id;
   content.replaceChildren(h("div", { class: "practice" },
     h("div", { class: "row" },
       h("a", { class: "btn slim", href: home, "aria-label": "Back" }, "‹"),

@@ -39,18 +39,19 @@ function show() {
   const legal = p.legal || {};
   const board = tapBoard({ colour: p.colour, onMove: (move) => finish(move) });
   board.set({ fen: p.fen, legal });
-  const hint = h("div", { class: "muted small" }, "Tap a piece, then the square to move it to.");
+  const hint = h("div", { class: "muted small" + (store("drillHinted") ? " hidden" : "") }, "Tap or drag a piece to play the move you'd make.");
+  store("drillHinted", "1");
   const result = h("div", { class: "stack hidden" });
-  const giveUp = h("button", { class: "btn block", onclick: () => finish(null) }, "Show answer");
-  const skip = h("button", { class: "btn block", onclick: next }, "Skip");
+  const giveUp = h("button", { class: "btn grow", onclick: () => finish(null) }, "Show answer");
+  const skip = h("button", { class: "btn grow", onclick: next }, "Skip");
+  const actions = h("div", { class: "row" }, giveUp, skip);
 
   function finish(move) {
     const correct = move === p.best_uci;
     score[correct ? "got" : "missed"]++;
     store("drillScore", JSON.stringify(score));
     board.set({ fen: p.fen, you: correct ? "" : move || "", best: p.best_uci, locked: true });
-    giveUp.classList.add("hidden");
-    skip.classList.add("hidden");
+    actions.classList.add("hidden");
     hint.classList.add("hidden");
     const engine = h("b", {}, p.best_san);
     result.replaceChildren(
@@ -62,9 +63,9 @@ function show() {
       p.best_line && h("div", { class: "line" }, p.best_line),
       h("div", { class: "small muted" }, [p.kind && KIND[p.kind], p.opening].filter(Boolean).join(" · ")),
       h("button", { class: "btn primary block", onclick: next }, "Next position"),
-      h("div", { class: "row" },
-        h("a", { class: "btn grow", href: lichessUrl(p.fen, p.colour), target: "_blank", rel: "noopener" }, "Open in Lichess"),
-        p.url && h("a", { class: "btn", href: p.url, target: "_blank", rel: "noopener" }, "Game")));
+      h("div", { class: "links small" },
+        h("a", { href: lichessUrl(p.fen, p.colour), target: "_blank", rel: "noopener" }, "Open in Lichess"),
+        p.url && h("a", { href: p.url, target: "_blank", rel: "noopener" }, "View game")));
     result.classList.remove("hidden");
     document.querySelector(".score").textContent = `✓ ${score.got}  ✕ ${score.missed}`;
   }
@@ -75,7 +76,7 @@ function show() {
         h("div", { class: "small muted" }, p.repeated ? "You've gone wrong here more than once" : `Move ${p.move_number} · ${shortDate(p.ended_at)}`)),
       h("div", { class: "small muted score" }, `✓ ${score.got}  ✕ ${score.missed}`)),
     board.el,
-    hint, result, giveUp, skip);
+    hint, result, actions);
 }
 
 function next() {
