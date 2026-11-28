@@ -30,7 +30,7 @@ function store(key, value) {
 // ------------------------------------------------------------------ player and mode
 
 const MODES = [["all", "All"], ["rapid", "Rapid"], ["blitz", "Blitz"], ["bullet", "Bullet"], ["daily", "Daily"]];
-const state = { player: getParam("player") || store("player"), mode: store("mode") || "all", players: [] };
+const state = { showModes: true, player: getParam("player") || store("player"), mode: store("mode") || "all", players: [] };
 // A shared link (?player=…) switches the remembered player, so the other tabs follow it.
 if (getParam("player")) store("player", getParam("player"));
 
@@ -42,32 +42,33 @@ function playerName() {
   return state.players.find((p) => p.username === state.player)?.name || state.player;
 }
 
+function modeLabel() { return MODES.find(([key]) => key === state.mode)?.[1] || "All"; }
+
 async function choosePlayer(onchange, required = false) {
   if (!state.players.length) state.players = (await api.get("/api/players")).players;
   const list = h("div", { class: "menu" }, state.players.map((p) =>
     h("button", { onclick: () => { closeSheet(); state.player = p.username; store("player", p.username); onchange(); } },
       h("span", { class: "ic", "aria-hidden": "true" }, p.username === state.player ? "●" : "○"),
       h("span", { class: "grow" }, p.name), h("span", { class: "small muted" }, `${p.analysed} analysed`))));
-  sheet(h("div", { class: "title" }, required ? "Who's playing?" : "Switch player"),
-    h("div", { class: "muted small" }, "Your choice is remembered on this phone."), list);
+  const modes = !required && state.showModes && h("div", { class: "seg", role: "group", "aria-label": "Game type", style: "margin-top:12px" },
+    MODES.map(([key, label]) => h("button", { "aria-pressed": String(state.mode === key),
+      onclick: () => { closeSheet(); state.mode = key; store("mode", key); onchange(); } }, label)));
+  sheet(h("div", { class: "title" }, required ? "Who's playing?" : "Player and games"),
+    h("div", { class: "muted small" }, "Remembered on this phone."), modes, list);
 }
 
-// Header with the page title, the current player (tap to switch) and mode chips. Calls load() when anything changes.
-async function setup(title, load, { modes = true } = {}) {
+// Header with the page title and a pill for the player and game type (tap to change). Calls load() when either changes.
+async function setup(title, load, { modes = true, nav } = {}) {
   const page = document.querySelector(".page");
+  state.showModes = modes;
   try { state.players = (await api.get("/api/players")).players; } catch (e) { return fail(e); }
   if (!state.players.some((p) => p.username === state.player)) state.player = null;
   const head = h("div", { class: "header" },
     h("div", { class: "grow" }, h("h1", {}, title), h("div", { class: "sub", id: "sub" })),
     h("button", { class: "who", id: "who", onclick: () => choosePlayer(refresh) }, "Player ▾"));
-  const chips = modes && h("div", { class: "chips", role: "group", "aria-label": "Game type" });
-  const drawChips = () => chips && chips.replaceChildren(...MODES.map(([key, label]) =>
-    h("button", { class: "chip", "aria-pressed": String(state.mode === key),
-      onclick: () => { state.mode = key; store("mode", key); drawChips(); load(); } }, label)));
-  page.prepend(head, chips || "");
-  drawChips();
+  page.prepend(head, nav ? subnav(nav) : "");
   function refresh() {
-    document.getElementById("who").textContent = `${playerName()} ▾`;
+    document.getElementById("who").textContent = `${playerName()}${modes && state.mode !== "all" ? " · " + modeLabel() : ""} ▾`;
     load();
   }
   if (!state.player) {
@@ -78,6 +79,13 @@ async function setup(title, load, { modes = true } = {}) {
     return;
   }
   refresh();
+}
+
+// The Games tab's views: your games, the mistakes feed and patterns.
+function subnav(here) {
+  return h("nav", { class: "seg subnav", "aria-label": "Games views" },
+    [["/games", "Games"], ["/review", "Mistakes"], ["/patterns", "Patterns"]].map(([href, label]) =>
+      h("a", { href, "aria-current": href === here ? "page" : null }, label)));
 }
 
 // ------------------------------------------------------------------------ positions
@@ -119,15 +127,13 @@ function positionCard(p, { note } = {}) {
       h("div", { class: "move" }, moveLabel(p.move_number, p.colour, p.san, p.classification)),
       h("div", { class: "meta" },
         p.classification && h("span", { class: "tag " + (p.classification === "blunder" ? "bad" : "warn") }, p.classification),
-        p.kind && h("span", { class: "tag" }, KIND[p.kind]),
-        note && h("span", { class: "tag accent" }, note)),
+        note && h("span", { class: "tag" }, note)),
       h("div", { class: "best" }, "Engine: ", h("b", {}, p.best_san || "?")),
-      h("div", { class: "small muted" }, [drop != null && `−${Math.round(drop)} pts`, clock(p.clock_seconds),
-        p.mode, p.ended_at && shortDate(p.ended_at)].filter(Boolean).join(" · ")),
-      p.opening && h("div", { class: "small muted ellipsis" }, p.opening),
-      h("div", { class: "actions" },
-        h("a", { class: "btn primary", href: lichessUrl(p.fen, p.colour), target: "_blank", rel: "noopener" }, "Lichess"),
-        p.url && h("a", { class: "btn", href: p.url, target: "_blank", rel: "noopener" }, "Game"))));
+      h("div", { class: "small muted" }, [p.kind && KIND[p.kind], drop != null && `−${Math.round(drop)} pts`, clock(p.clock_seconds),
+        p.ended_at && shortDate(p.ended_at), p.opening].filter(Boolean).join(" · ")),
+      h("div", { class: "links small" },
+        h("a", { href: lichessUrl(p.fen, p.colour), target: "_blank", rel: "noopener" }, "Lichess"),
+        p.url && h("a", { href: p.url, target: "_blank", rel: "noopener" }, "Game"))));
 }
 
 function boardSheet(p) {
@@ -138,7 +144,7 @@ function boardSheet(p) {
     h("p", {}, "Engine prefers ", h("b", {}, p.best_san || "?"), p.kind ? ` · ${KIND[p.kind].toLowerCase()}` : ""),
     p.best_line && h("div", { class: "line" }, p.best_line),
     h("div", { class: "row", style: "margin-top:14px" },
-      h("a", { class: "btn primary grow", href: lichessUrl(p.fen, p.colour), target: "_blank", rel: "noopener" }, "Open in Lichess"),
+      h("a", { class: "btn grow", href: lichessUrl(p.fen, p.colour), target: "_blank", rel: "noopener" }, "Open in Lichess"),
       p.url && h("a", { class: "btn", href: p.url, target: "_blank", rel: "noopener" }, "Game")));
 }
 
@@ -427,16 +433,14 @@ function section(title, ...children) {
 }
 
 const ICONS = {
-  patterns: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-6"/></svg>',
-  review: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>',
   drill: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
   openings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2"/><path d="M8 7h8M8 11h6"/></svg>',
   games: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>',
 };
 
 function renderTabs() {
-  const here = { "/game": "/games", "/openings": "/" }[location.pathname] || location.pathname;
-  const tabs = [["/", "Openings", "openings"], ["/drill", "Drill", "drill"], ["/patterns", "Patterns", "patterns"], ["/review", "Review", "review"], ["/games", "Games", "games"]];
+  const here = { "/game": "/games", "/review": "/games", "/patterns": "/games", "/openings": "/" }[location.pathname] || location.pathname;
+  const tabs = [["/", "Openings", "openings"], ["/drill", "Drill", "drill"], ["/games", "Games", "games"]];
   document.body.append(h("nav", { class: "tabs", "aria-label": "Main" },
     tabs.map(([href, label, icon]) => h("a", { href, "aria-current": href === here ? "page" : null, html: ICONS[icon] + `<span>${label}</span>` }))));
 }
