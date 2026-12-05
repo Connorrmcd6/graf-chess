@@ -75,6 +75,17 @@ def test_reader_can_only_read_dashboard_views(db, database_url):
             reader.execute("DELETE FROM dashboard.players")
 
 
+def test_loader_can_only_read_sources(db, database_url):
+    with psycopg.connect(database_url.replace("chess_owner", "loader"), autocommit=True) as loader:
+        assert loader.execute("SELECT count(*) FROM chess.players").fetchone()[0] == 2
+        assert loader.execute("SELECT count(*) FROM dashboard.players").fetchone()[0] == 2
+        loader.execute("SET default_transaction_read_only = off")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            loader.execute("DELETE FROM chess.players")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            loader.execute("CREATE SCHEMA loader_scratch")
+
+
 def test_configuration_drift_is_rejected(db, config):
     initialize(db, config)
     changed = dict(config, minimum_games=10)

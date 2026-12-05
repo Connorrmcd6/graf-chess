@@ -38,8 +38,10 @@ def database_url(request):
                 with psycopg.connect(admin_url, autocommit=True) as connection:
                     connection.execute("CREATE ROLE chess_owner LOGIN PASSWORD 'test-only'")
                     connection.execute("CREATE ROLE grafana_reader LOGIN PASSWORD 'test-only'")
+                    connection.execute("CREATE ROLE loader LOGIN PASSWORD 'test-only'")
                     connection.execute("GRANT CREATE ON DATABASE postgres TO chess_owner")
                     connection.execute("ALTER ROLE grafana_reader SET default_transaction_read_only = on")
+                    connection.execute("ALTER ROLE loader SET default_transaction_read_only = on")
                 break
             except psycopg.OperationalError:
                 time.sleep(0.5)
