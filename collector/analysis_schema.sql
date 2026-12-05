@@ -167,3 +167,5 @@ GROUP BY u.username, u.name;
 
 GRANT SELECT ON dashboard.player_moves, dashboard.repeated_mistakes, dashboard.repeated_positions,
     dashboard.structure_mistakes, dashboard.errors, dashboard.analysis_status, dashboard.recent_games TO grafana_reader;
+GRANT USAGE ON SCHEMA chess, dashboard TO dbt;
+GRANT SELECT ON ALL TABLES IN SCHEMA chess, dashboard TO dbt;

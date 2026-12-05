@@ -75,6 +75,19 @@ def test_reader_can_only_read_dashboard_views(db, database_url):
             reader.execute("DELETE FROM dashboard.players")
 
 
+def test_dbt_reads_sources_and_builds_only_in_its_own_schema(db, database_url):
+    with psycopg.connect(database_url.replace("chess_owner", "dbt"), autocommit=True) as dbt:
+        assert dbt.execute("SELECT count(*) FROM chess.players").fetchone()[0] == 2
+        assert dbt.execute("SELECT count(*) FROM dashboard.players").fetchone()[0] == 2
+        dbt.execute("CREATE SCHEMA IF NOT EXISTS analytics")
+        dbt.execute("CREATE TABLE analytics.players AS SELECT * FROM chess.players")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            dbt.execute("DELETE FROM chess.players")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            dbt.execute("CREATE TABLE chess.scratch (id int)")
+        dbt.execute("DROP SCHEMA analytics CASCADE")
+
+
 def test_configuration_drift_is_rejected(db, config):
     initialize(db, config)
     changed = dict(config, minimum_games=10)
