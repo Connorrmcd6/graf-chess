@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run uv run scripts/setup.py first}
       COLLECTOR_PASSWORD: ${COLLECTOR_PASSWORD:?Run uv run scripts/setup.py first}
       GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?Run uv run scripts/setup.py first}
-      DBT_PASSWORD: ${DBT_PASSWORD:?Add DBT_PASSWORD to .env (see .env.example)}
+      DBT_PASSWORD: ${DBT_PASSWORD:?Run uv run scripts/setup.py first}
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
