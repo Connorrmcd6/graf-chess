@@ -137,5 +137,5 @@ ORDER BY s.username, s.mode, s.observed_at DESC;
 
 GRANT USAGE ON SCHEMA dashboard TO grafana_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA dashboard TO grafana_reader;
-GRANT USAGE ON SCHEMA chess, dashboard TO dbt;
-GRANT SELECT ON ALL TABLES IN SCHEMA chess, dashboard TO dbt;
+GRANT USAGE ON SCHEMA chess, dashboard TO loader;
+GRANT SELECT ON ALL TABLES IN SCHEMA chess, dashboard TO loader;

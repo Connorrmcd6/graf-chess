@@ -40,11 +40,11 @@ Set `GRAFANA_ROOT_URL=https://chess.your-domain.example` and `GRAFANA_COOKIE_SEC
 
 No router port forwarding is required. Grafana's and PostgreSQL's host ports bind only to loopback. This project does not create or modify your Cloudflare account, tunnel, DNS, or existing services. Keep this Grafana instance dedicated to the public chess dashboards.
 
-## Connecting dbt over Tailscale
+## Reading the data over Tailscale
 
 PostgreSQL is published on `127.0.0.1:5432` (override with `DB_PORT_HOST`). Expose it to your tailnet once with `sudo tailscale serve --bg --tcp 5432 tcp://127.0.0.1:5432`; it persists across reboots and `sudo tailscale serve --tcp=5432 off` removes it.
 
-Connect as user `dbt` with `DBT_PASSWORD` from `.env`, host `<pi>.<tailnet>.ts.net`, port `5432`, database `chess`, `sslmode: disable` (Tailscale encrypts the link). The `dbt` role can read every table in `chess` and view in `dashboard`, and can create its own schemas for models, but cannot modify the collector's data.
+An external loader (for example, one that copies this database into a warehouse) connects as user `loader` with `LOADER_PASSWORD` from `.env`, host `<pi>.<tailnet>.ts.net`, port `5432`, database `chess`, `sslmode: disable` (Tailscale encrypts the link). The `loader` role is read-only: it can select every table in `chess` and view in `dashboard`, and cannot write or create anything.
 
 ## Data and operation
 
